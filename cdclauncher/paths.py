@@ -1,3 +1,4 @@
+import ctypes
 import os
 import sys
 from pathlib import Path
@@ -25,6 +26,17 @@ def launcher_exe():
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve()
     return None
+
+
+def clean_start():
+    """Environment for programs started from here. Without this they'd look
+    for DLLs in the temporary folder of the one-file exe."""
+    if launcher_exe():
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("_PYI", "_MEI"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
 
 
 def default_game_dir():

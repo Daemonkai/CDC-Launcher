@@ -5,6 +5,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .paths import clean_start
+
 EXE = "cataclysm-tiles.exe"
 WORLD_FILES = {"worldoptions.json", "worldoptions.txt", "master.gsav",
                "master.gsav.zzip"}
@@ -78,4 +80,4 @@ def launch(folder, user_dir, parameters):
     if user_dir and Path(user_dir) != folder:
         command += ["--userdir", str(user_dir).replace("\\", "/") + "/"]
     command += [p.strip('"') for p in shlex.split(parameters, posix=False)]
-    return subprocess.Popen(command, cwd=folder)
+    return subprocess.Popen(command, cwd=folder, env=clean_start())

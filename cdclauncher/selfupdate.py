@@ -2,7 +2,7 @@ import os
 import subprocess
 
 from .net import DownloadError, download
-from .paths import launcher_exe
+from .paths import clean_start, launcher_exe
 
 
 def clean_up():
@@ -34,8 +34,4 @@ def replace(update, progress, cancelled):
 
 
 def restart(exe):
-    # a one-file exe must not reuse the folder of the old one
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("_PYI", "_MEI"))}
-    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    subprocess.Popen([str(exe)], cwd=exe.parent, env=env)
+    subprocess.Popen([str(exe)], cwd=exe.parent, env=clean_start())
