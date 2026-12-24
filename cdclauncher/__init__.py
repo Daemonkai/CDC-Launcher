@@ -1,0 +1,5 @@
+__version__ = "1.0.0"
+NAME = "Director's Cut Launcher"
+GAME_REPO = "Daemonkai/Cataclysm-DC"
+LAUNCHER_REPO = "Daemonkai/CDC-Launcher"
+UPSTREAM_REPO = "CleverRaven/Cataclysm-DDA"

@@ -1,12 +1,2 @@
-SQLAlchemy
-alembic
-PySide6
-arrow
-rarfile
-Babel
-pywinutils
-markdown2
-Werkzeug
-requests
-
-pylzma
+PySide6-Essentials==6.12.1
+pyinstaller==6.22.3
