@@ -195,7 +195,7 @@ class Window(QWidget):
     def load_releases(self):
         def done(result):
             self.releases, self.offline = result
-            self.loading = False
+            self.loading = bool(self.releases)
             self.load_news()
             self.reload()
         self.quiet(lambda *_: releases.fetch(), done,
@@ -207,10 +207,11 @@ class Window(QWidget):
             version = ""
 
         def done(news):
-            self.news = news
+            self.news, self.loading = news, False
             self.reload()
         if found:
-            self.quiet(lambda *_: releases.news_since(found, version), done)
+            self.quiet(lambda *_: releases.news_since(found, version), done,
+                       lambda text: done(([], [])))
 
     def scan(self, shown=False):
         """Look for edited official files and save copies of them."""

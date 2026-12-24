@@ -103,6 +103,9 @@ class News(QWidget):
             tab.setCursor(Qt.CursorShape.PointingHandCursor)
             tab.setChecked(name == window.settings["news_filter"])
             tab.clicked.connect(lambda _, n=name: self.choose(n))
+            policy = tab.sizePolicy()
+            policy.setRetainSizeWhenHidden(True)
+            tab.setSizePolicy(policy)
             self.group.addButton(tab)
             tabs.addWidget(tab)
         tabs.addStretch()
@@ -130,16 +133,18 @@ class News(QWidget):
         w = self.window_
         ours, prs = w.news
         newest = w.newest
+        for tab in self.group.buttons():
+            tab.setVisible(bool(ours or prs or w.loading))
         self.since.setText(
             f"Since {w.installed.version}" if w.update_available()
             else newest.version if newest else "")
         if ours or prs:
             html = news_html(ours, prs, w.settings["news_filter"])
             self.view.setHtml(html or "<p>No changes.</p>")
-        elif newest:
-            self.view.setMarkdown(newest.notes)
         elif w.loading:
             self.view.setPlainText("Loading…")
+        elif newest:
+            self.view.setMarkdown(newest.notes)
         else:
             self.view.setPlainText(w.offline or "No releases found.")
 
