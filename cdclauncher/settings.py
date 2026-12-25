@@ -10,6 +10,7 @@ DEFAULTS = {
     "user_dir": "",
     "parameters": "",
     "keep_open": False,
+    "discord": True,
     "check_updates": True,
     "backup_before_launch": False,
     "backup_after_game": False,

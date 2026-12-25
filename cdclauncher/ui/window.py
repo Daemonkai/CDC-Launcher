@@ -7,11 +7,12 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog,
                                QFrame, QHBoxLayout, QLabel, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-from .. import GAME_REPO, NAME, backups, changes, game, install, releases
-from .. import selfupdate
+from .. import (DISCORD_APP, GAME_REPO, NAME, backups, changes, game, install,
+                releases, selfupdate)
 from ..jobs import Job
 from ..net import download
 from ..paths import data_dir, default_game_dir, launcher_exe, resource
+from ..presence import Presence
 from ..settings import kitten_game_dir
 from .pages import BackupsPage, ModsPage, SettingsPage, SoundpacksPage
 from .play import PlayPage
@@ -37,6 +38,7 @@ class Window(QWidget):
         self.quiet_jobs = set()
         self.ready = False
         self.process, self.game_running = None, False
+        self.presence = None
         self.launcher_news = None
         self.kitten = kitten_game_dir()
 
@@ -422,13 +424,20 @@ class Window(QWidget):
                 tell(self, "Game could not be started", str(error),
                      warning=True)
                 return
-            if s["keep_open"] or s["backup_after_game"]:
-                self.game_running = True
-                self.watch.start()
-                self.reload()
+            if self.discord_wanted():
+                self.presence = Presence(DISCORD_APP, self.process.pid)
+                self.presence.start()
+            stay = s["keep_open"] or s["backup_after_game"]
+            if not stay and not self.presence:
+                self.close()
+                return
+            self.game_running = True
+            self.watch.start()
+            self.reload()
+            if stay:
                 self.showMinimized()
             else:
-                self.close()
+                self.hide()
 
         def backup(progress, cancelled):
             backups.make(user, reason="before_launch", progress=progress,
@@ -438,6 +447,12 @@ class Window(QWidget):
             self.start("Backing up saves", backup, launch)
         else:
             launch()
+
+    def discord_wanted(self):
+        # Discord shows the original game by itself when it sees the old exe
+        exe = game.find_exe(self.settings.game_dir)
+        return bool(DISCORD_APP and self.settings["discord"] and exe
+                    and exe.name == game.EXE and self.installed.kind == "ours")
 
     def watch_game(self):
         if self.process:
@@ -449,6 +464,13 @@ class Window(QWidget):
         self.watch.stop()
         ours, self.process = self.process, None
         self.game_running = False
+        if self.presence:
+            self.presence.stop()
+            self.presence = None
+        if self.isHidden():
+            self.close()
+            QApplication.quit()
+            return
         self.refresh()
         user, s = self.settings.user_dir, self.settings
         if ours and s["backup_after_game"]:

@@ -37,8 +37,8 @@ class Base(unittest.TestCase):
         shutil.rmtree(path) if path.is_dir() else path.unlink()
         return True
 
-    def zip(self, version, **extra):
-        files = {"cataclysm-tiles.exe": f"xx cdc-{version} xx",
+    def zip(self, version, exe=game.EXE, **extra):
+        files = {exe: f"xx cdc-{version} xx",
                  "VERSION.txt": f"commit: {version}",
                  "zzip.exe": version,
                  "data/core/a.json": version,
@@ -130,6 +130,36 @@ class InstallTest(Base):
         install.go_back(self.game)
         self.assertEqual(game.inspect(self.game).version, "2026-12-23")
         self.assertTrue((self.game / "mods/Arcana/a/b.json").exists())
+
+    def test_new_exe_name(self):
+        install.install(self.zip("2026-12-23", game.OLD_EXE), self.game,
+                        "2026-12-23", self.trash)
+        self.assertEqual(game.find_exe(self.game).name, game.OLD_EXE)
+        self.assertFalse(install.check_folder(self.game))
+        self.install("2026-12-30")
+        self.assertEqual([p.name for p in self.game.glob("cataclysm*.exe")],
+                         [game.EXE])
+        self.assertEqual(game.inspect(self.game),
+                         game.Installed("ours", "2026-12-30"))
+        install.go_back(self.game)
+        self.assertEqual([p.name for p in self.game.glob("cataclysm*.exe")],
+                         [game.OLD_EXE])
+        self.assertEqual(game.inspect(self.game),
+                         game.Installed("ours", "2026-12-23"))
+        for name in (game.EXE, game.OLD_EXE):
+            write(self.game / name, "x")
+            with mock.patch("builtins.open", self.locked(name)):
+                self.assertTrue(game.is_running(self.game))
+        self.assertFalse(game.is_running(self.game))
+
+    def locked(self, name):
+        real = open
+
+        def fake(path, *args, **more):
+            if Path(path).name == name:
+                raise PermissionError(13, "in use", str(path))
+            return real(path, *args, **more)
+        return fake
 
     def test_second_update_keeps_everything(self):
         self.old_original()

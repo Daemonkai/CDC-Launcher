@@ -292,6 +292,7 @@ class SettingsPage(Page):
         line.addWidget(self.parameters)
         box.addLayout(line)
         self.check("keep_open", "Keep launcher open while playing")
+        self.check("discord", "Show the game on Discord while playing")
         self.check("check_updates", "Check for launcher updates at startup")
 
         self.section("Automatic backups")

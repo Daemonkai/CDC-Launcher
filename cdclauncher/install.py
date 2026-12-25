@@ -13,7 +13,7 @@ from pathlib import Path
 from .changes import MANIFEST, SAVED, read_manifest
 from .content import (copy_missing_folders, copy_missing_fonts,
                       copy_missing_mods, mods_in, packs_in)
-from .game import EXE, is_running
+from .game import find_exe, is_running
 from .net import Cancelled
 from .paths import launcher_exe
 
@@ -58,7 +58,7 @@ def check_folder(folder):
             if v in os.environ]
     if folder.parent == folder or folder in bad:
         return "System folder. Select a separate folder for the game."
-    if folder.is_dir() and not (folder / EXE).is_file():
+    if folder.is_dir() and not find_exe(folder):
         exe = launcher_exe()
         inside = [e.name for e in folder.iterdir()
                   if e.name not in USER and e.resolve() != exe]
@@ -134,7 +134,7 @@ def extract(archive, target, progress, cancelled):
                 progress("Unpacking", done, total)
     except zipfile.BadZipFile as error:
         raise InstallError("Download damaged. Try again.") from error
-    if not (target / EXE).is_file() or not (target / "data").is_dir():
+    if not find_exe(target) or not (target / "data").is_dir():
         raise InstallError("No game found in this download.")
 
 
@@ -225,7 +225,7 @@ def install(archive, folder, version, trash, progress=lambda *a: None,
 
 
 def can_go_back(folder):
-    return bool(folder) and (folder / PREVIOUS / EXE).is_file()
+    return bool(folder) and find_exe(folder / PREVIOUS) is not None
 
 
 def go_back(folder, user=None):
