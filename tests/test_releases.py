@@ -55,20 +55,19 @@ class ReleaseTest(Base):
         self.assertEqual(found[1].sha256, "ab")
         self.assertIsNone(found[0].news_url)
 
-    def test_news_covers_skipped_versions(self):
-        found = releases.parse([release(v) for v in
-                                ("2026-12-23", "2026-12-30", "2027-01-06")])
+    def test_news_of_every_version(self):
+        found = releases.parse([
+            release("2026-12-23"), release("2026-12-28", news=False),
+            release("2026-12-30"), release("2027-01-06")])
 
         def reply(url):
-            day = url[5:]
-            return {"ours": [{"title": day, "date": day}],
-                    "prs": [{"pr": int(day[-2:]), "date": day}]}
+            if url == "news-2026-12-30":
+                raise net.DownloadError("offline")
+            return {"ours": [url], "prs": []}
         with mock.patch.object(releases, "get_json", side_effect=reply):
-            for installed, days in (("2026-12-23", [6, 30]), ("", [6]),
-                                    ("2027-01-06", [6])):
-                ours, prs = releases.news_since(found, installed)
-                self.assertEqual([p["pr"] for p in prs], days)
-                self.assertEqual(len(ours), len(days))
+            self.assertEqual(releases.news(found), [
+                ("2027-01-06", ["news-2027-01-06"], []),
+                ("2026-12-23", ["news-2026-12-23"], [])])
 
     def test_offline_uses_saved_list(self):
         with mock.patch.object(releases, "get_json",

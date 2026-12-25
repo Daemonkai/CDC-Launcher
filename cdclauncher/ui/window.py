@@ -28,7 +28,7 @@ class Window(QWidget):
         self.settings = settings
         self.installed = game.Installed("none", "")
         self.releases, self.offline, self.loading = [], "", True
-        self.news = [], []
+        self.news = []
         self.saves = 0, 0
         self.changes, self.scanning = [], False
         self.changed_version = ""
@@ -192,7 +192,6 @@ class Window(QWidget):
             if self.game_running:
                 self.watch.start()
             if before != self.installed:
-                self.load_news()
                 self.scan()
             self.reload()
         self.quiet(work, done)
@@ -207,16 +206,22 @@ class Window(QWidget):
                    lambda text: done(([], text)))
 
     def load_news(self):
-        found, version = self.releases, self.installed.version
-        if self.installed.kind != "ours":
-            version = ""
+        """First the newest versions, then all the older ones."""
+        newest, older = self.releases[:3], self.releases[3:]
 
-        def done(news):
-            self.news, self.loading = news, False
+        def show(news):
+            self.news += news
+            self.loading = False
             self.reload()
-        if found:
-            self.quiet(lambda *_: releases.news_since(found, version), done,
-                       lambda text: done(([], [])))
+
+        def first(news):
+            show(news)
+            if older:
+                self.quiet(lambda *_: releases.news(older), show)
+        self.news = []
+        if newest:
+            self.quiet(lambda *_: releases.news(newest), first,
+                       lambda text: show([]))
 
     def scan(self, shown=False):
         """Look for edited official files and save copies of them."""

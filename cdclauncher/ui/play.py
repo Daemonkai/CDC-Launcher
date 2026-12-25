@@ -3,14 +3,15 @@ from html import escape
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QLinearGradient,
                            QPainter, QPen, QPixmap)
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel,
-                               QProgressBar, QPushButton, QTextBrowser,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QMenu, QProgressBar,
+                               QPushButton, QTextBrowser, QVBoxLayout,
+                               QWidget)
 
 from .. import UPSTREAM_REPO
 from ..paths import resource
+from ..releases import version_key
 from .theme import (AMBER, BLACK, DIM, GREEN, INK, INK_DIM, INK_RED,
-                    NEWS_STYLE, TAB_STYLE, paper, word)
+                    NEWS_STYLE, TAB_STYLE, VERSION_STYLE, paper, word)
 from .widgets import BigButton, button, count, label, open_url, size_text
 
 MONTHS = ("January February March April May June July August September "
@@ -43,6 +44,19 @@ def entry(title, number, mark, text, cut=False):
         f'<p style="margin-top:2px;margin-bottom:0px;font-size:13px;'
         f'color:#3a2517">'
         f'{mark}{text}</p><p style="font-size:5px">&nbsp;</p>')
+
+
+def heading(version, mark, first):
+    line = f"border-bottom:1px solid {INK}"
+    if not first:
+        line += f";border-top:2px solid {INK}"
+    return (
+        '<table width="100%" cellspacing="0" cellpadding="3"><tr>'
+        f'<td style="{line};font-size:17px;font-weight:700">'
+        f'<a name="{version}"></a>Version {version}</td>'
+        f'<td align="right" valign="middle" style="{line};font-size:13px;'
+        f'color:{INK_DIM}">{mark}</td></tr></table>'
+        '<p style="font-size:4px;margin-top:0px;margin-bottom:0px">&nbsp;</p>')
 
 
 def news_html(ours, prs, show):
@@ -109,10 +123,12 @@ class News(QWidget):
             self.group.addButton(tab)
             tabs.addWidget(tab)
         tabs.addStretch()
-        self.since = QLabel()
-        self.since.setStyleSheet(
-            f"font-family: Georgia; font-size: 13px; color: {INK_DIM};")
-        tabs.addWidget(self.since)
+        self.version = QPushButton()
+        self.version.setStyleSheet(VERSION_STYLE)
+        self.version.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.menu = QMenu(self.version)
+        self.version.setMenu(self.menu)
+        tabs.addWidget(self.version)
         box.addLayout(tabs)
         box.addSpacing(9)
         self.view = QTextBrowser()
@@ -123,6 +139,10 @@ class News(QWidget):
         self.view.document().setDocumentMargin(0)
         self.view.anchorClicked.connect(lambda u: open_url(u.toString()))
         self.view.viewport().setAutoFillBackground(False)
+        self.view.verticalScrollBar().valueChanged.connect(self.show_version)
+        self.html, self.versions, self.tops = "", [], {}
+        self.view.document().documentLayout().documentSizeChanged.connect(
+            lambda _: self.tops.clear())
         box.addWidget(self.view)
 
     def choose(self, name):
@@ -131,22 +151,72 @@ class News(QWidget):
 
     def reload(self):
         w = self.window_
-        ours, prs = w.news
-        newest = w.newest
         for tab in self.group.buttons():
-            tab.setVisible(bool(ours or prs or w.loading))
-        self.since.setText(
-            f"Since {w.installed.version}" if w.update_available()
-            else newest.version if newest else "")
-        if ours or prs:
-            html = news_html(ours, prs, w.settings["news_filter"])
-            self.view.setHtml(html or "<p>No changes.</p>")
-        elif w.loading:
+            tab.setVisible(bool(w.news or w.loading))
+        if w.news:
+            self.show_news()
+            return
+        self.html, self.versions = "", []
+        self.show_version()
+        if w.loading:
             self.view.setPlainText("Loading…")
-        elif newest:
-            self.view.setMarkdown(newest.notes)
+        elif w.newest:
+            self.view.setMarkdown(w.newest.notes)
         else:
             self.view.setPlainText(w.offline or "No releases found.")
+
+    def show_news(self):
+        w, parts = self.window_, []
+        here = w.installed.version if w.installed.kind == "ours" else ""
+        for version, ours, prs in w.news:
+            mark = ""
+            if version == here:
+                mark = "Installed"
+            elif here and version_key(version) > version_key(here):
+                mark = "New"
+            parts.append(heading(version, mark, not parts))
+            parts.append(news_html(ours, prs, w.settings["news_filter"])
+                         or "<p>No changes.</p>")
+        html = "".join(parts)
+        if html == self.html:
+            return
+        # older versions come in later, below what's being read
+        bar = self.view.verticalScrollBar()
+        before = bar.value() if html.startswith(self.html) else 0
+        self.html, self.versions = html, []
+        self.view.setHtml(html)
+        self.tops.clear()
+        self.versions = [n[0] for n in w.news]
+        bar.setValue(before)
+        self.menu.clear()
+        for version in self.versions:
+            text = version + (" (installed)" if version == here else "")
+            self.menu.addAction(text, lambda v=version: self.go_to(v))
+        self.show_version()
+
+    def places(self):
+        """How far down each version starts."""
+        layout = self.view.document().documentLayout()
+        block = self.view.document().begin()
+        while block.isValid() and len(self.tops) < len(self.versions):
+            text = block.begin().fragment()
+            for name in text.charFormat().anchorNames():
+                self.tops[name] = layout.blockBoundingRect(block).y()
+            block = block.next()
+        return self.tops
+
+    def go_to(self, version):
+        self.view.verticalScrollBar().setValue(
+            round(self.places()[version]) - 3)
+
+    def show_version(self):
+        """The version that's being read, in the corner."""
+        text = ""
+        if self.versions:
+            down = self.view.verticalScrollBar().value() + 40
+            text = [v for v, y in self.places().items() if y <= down][-1]
+        self.version.setText(f"Version {text}  ▾" if text else "")
+        self.version.setEnabled(bool(text))
 
     def resizeEvent(self, event):
         self.redraw.start()

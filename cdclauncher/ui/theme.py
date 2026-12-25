@@ -94,6 +94,17 @@ QPushButton:hover { color: #8a1a14; background: transparent; }
 QPushButton:checked { color: #8a1a14; font-weight: 700; }
 """
 
+VERSION_STYLE = """
+QPushButton { background: transparent; border: none; padding: 0 0 1px 0;
+  font-family: Georgia; font-size: 13px; color: #5a4030; }
+QPushButton:enabled:hover { color: #8a1a14; background: transparent; }
+QPushButton::menu-indicator { image: none; width: 0; }
+QMenu { background: #d3b288; border: 1px solid #5a4030; padding: 4px 0; }
+QMenu::item { font-family: Georgia; font-size: 13px; color: #2b1a10;
+  padding: 6px 18px; background: transparent; }
+QMenu::item:selected { background: #8a1a14; color: #f3e2c4; }
+"""
+
 
 def word(text, height, color, ratio=1.0):
     """One of the headline words from the resources, in any size and color."""

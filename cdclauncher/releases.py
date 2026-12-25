@@ -79,20 +79,14 @@ def news_of(release):
     return data
 
 
-def news_since(releases, installed):
-    """What changed after the installed version. Without one, or when it's up
-    to date, the newest release."""
-    wanted = [r for r in releases if installed
-              and version_key(r.version) > version_key(installed)]
-    ours, prs = [], {}
-    for release in wanted or releases[:1]:
-        data = news_of(release)
-        if not data:
-            continue
-        ours += data.get("ours", [])
-        prs.update({p["pr"]: p for p in data.get("prs", [])})
-    return ours, sorted(prs.values(), key=lambda p: (p["date"], p["pr"]),
-                        reverse=True)
+def news(releases):
+    """What changed in each version: (version, our changes, upstream PRs)"""
+    found = []
+    for release in releases:
+        if data := news_of(release):
+            found.append((release.version, data.get("ours", []),
+                          data.get("prs", [])))
+    return found
 
 
 def launcher_update():
