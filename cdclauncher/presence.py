@@ -9,6 +9,8 @@ import threading
 import time
 import uuid
 
+from . import GAME
+
 PIPES = [rf"\\.\pipe\discord-ipc-{n}" for n in range(10)]
 HELLO, FRAME, CLOSE, PING, PONG = range(5)
 log = logging.getLogger("launcher")
@@ -78,6 +80,8 @@ class Presence(threading.Thread):
             send(pipe, FRAME, {
                 "cmd": "SET_ACTIVITY", "nonce": str(uuid.uuid4()),
                 "args": {"pid": self.pid, "activity": {
+                    # the registered name can't have a colon
+                    "name": GAME,
                     "timestamps": {"start": self.started}}}})
             answer(pipe)
             self.over.wait(self.pause)

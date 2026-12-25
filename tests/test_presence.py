@@ -101,6 +101,7 @@ class PresenceTest(unittest.TestCase):
                                           {"v": 1, "client_id": "123"}))
         for args in self.activities(discord):
             self.assertEqual(args, {"pid": 42, "activity": {
+                "name": "Cataclysm: Director's Cut",
                 "timestamps": {"start": made.started}}})
         self.assertIn((presence.PONG, {"n": 1}), discord.got)
         self.assertFalse(discord.hung_up.is_set())
@@ -117,8 +118,8 @@ class PresenceTest(unittest.TestCase):
         for _ in range(2):
             discord.open()
             self.wait_for(lambda: self.activities(discord))
-            self.assertEqual(self.activities(discord)[0]["activity"],
-                             {"timestamps": {"start": made.started}})
+            shown = self.activities(discord)[0]["activity"]
+            self.assertEqual(shown["timestamps"], {"start": made.started})
             discord.close()
         self.assertTrue(made.is_alive())
 
