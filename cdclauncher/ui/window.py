@@ -40,6 +40,8 @@ class Window(QWidget):
         self.process, self.game_running = None, False
         self.presence = None
         self.launcher_news = None
+        self.new_launcher = None
+        self.closing = False
         self.kitten = kitten_game_dir()
 
         self.setWindowTitle(NAME)
@@ -154,13 +156,14 @@ class Window(QWidget):
 
     def quiet(self, work, done, failed=None):
         """Something small that needs no progress bar."""
+        if self.closing:
+            return
         job = Job(work, self)
         self.quiet_jobs.add(job)
         job.done.connect(done)
         job.failed.connect(failed or (lambda text: log.warning(text)))
         job.finished.connect(lambda: self.quiet_jobs.discard(job))
         job.start(Job.Priority.LowPriority)
-        return job
 
     def begin(self):
         self.refresh(first=True)
@@ -257,13 +260,18 @@ class Window(QWidget):
             self.refresh()
             self.reload()
 
+        def ended(result):
+            # done may close the window, so the job has to be over by then
+            job.wait()
+            done(result)
+
         def failed(text):
             tell(self, f"{title}: failed", text, warning=True)
         job.progress.connect(play.show_progress)
         job.finished.connect(finish)
         job.failed.connect(failed)
         if done:
-            job.done.connect(done)
+            job.done.connect(ended)
         self.show_page("Play")
         play.show_progress("Starting", 0, 0)
         job.start()
@@ -502,18 +510,19 @@ class Window(QWidget):
             return
 
         def done(exe):
-            selfupdate.restart(exe)
+            self.new_launcher = exe
             QApplication.quit()
         news = self.launcher_news
         self.start("Updating launcher", lambda p, c: selfupdate.replace(
             news, p, c), done)
 
     def closeEvent(self, event):
-        if self.job and not ask(self, "Cancel and close?",
-                                f"{self.job_title} is not finished.",
-                                "Close"):
+        busy = self.job and self.job.isRunning()
+        if busy and not ask(self, "Cancel and close?",
+                            f"{self.job_title} is not finished.", "Close"):
             event.ignore()
             return
+        self.closing = True
         if not self.isMaximized() and not self.isMinimized():
             self.settings["window"] = [self.width(), self.height()]
         for job in [self.job, *self.quiet_jobs]:

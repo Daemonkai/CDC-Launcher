@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from . import LAUNCHER_REPO, NAME, __version__
+from . import LAUNCHER_REPO, NAME, __version__, selfupdate
 from .paths import data_dir
 from .settings import Settings
 from .ui.theme import STYLE
@@ -81,4 +81,9 @@ def main():
     server.newConnection.connect(to_front)
     window.show()
     QTimer.singleShot(0, window.begin)
-    return app.exec()
+    code = app.exec()
+    if window.new_launcher:
+        # only now, or it would find this one and close again
+        server.close()
+        selfupdate.restart(window.new_launcher)
+    return code

@@ -8,6 +8,7 @@ Installs, updates and starts [Cataclysm: Director's Cut](https://github.com/Daem
 - Edited official files are found and copied to `modified_files` before an update replaces them.
 - Save backups, by hand or automatic.
 - Shows the game on Discord while it runs. Can be switched off.
+- Updates itself with one click.
 - Can switch an existing folder of the original game to Director's Cut.
 
 ## Install
