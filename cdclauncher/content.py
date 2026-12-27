@@ -2,7 +2,7 @@ import json
 import re
 import shutil
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .net import Cancelled
@@ -14,6 +14,11 @@ class Mod:
     name: str
     description: str
     path: Path
+    needs: list = field(default_factory=list)
+    conflicts: list = field(default_factory=list)
+    core: bool = False
+    obsolete: bool = False
+    own: bool = True
 
 
 def read_mod(folder):
@@ -27,8 +32,15 @@ def read_mod(folder):
             ident = item.get("id") or item.get("ident")
             if ident:
                 name, about = item.get("name"), item.get("description")
-                return Mod(ident, plain(name) or ident, plain(about), folder)
+                return Mod(ident, plain(name) or ident, plain(about), folder,
+                           names(item.get("dependencies")),
+                           names(item.get("conflicts")),
+                           bool(item.get("core")), bool(item.get("obsolete")))
     return None
+
+
+def names(value):
+    return [value] if isinstance(value, str) else list(value or ())
 
 
 def plain(text):

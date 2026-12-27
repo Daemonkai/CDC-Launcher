@@ -6,29 +6,32 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout,
                                QHBoxLayout, QLineEdit, QScrollArea, QSpinBox,
                                QVBoxLayout, QWidget)
 
-from .. import NAME, __version__, backups
+from .. import NAME, __version__, backups, worlds
 from ..changes import SAVED, group
 from ..content import (install_soundpack, mods_in, pack_name, packs_in)
+from ..game import is_running
 from ..install import can_go_back
 from ..net import download
 from ..paths import resource
 from .widgets import (Page, Table, ask, button, count, label, open_path,
-                      open_url, row, size_text)
+                      open_url, row, size_text, tell)
+from .worlds import WorldsDialog
 
 
 class ModsPage(Page):
     def __init__(self, window):
         super().__init__(window, "Mods")
         self.body.addWidget(label("Custom mods", "section"))
-        self.table = Table("Name", "ID", "Description")
-        self.table.setColumnWidth(0, 230)
-        self.table.setColumnWidth(1, 160)
+        self.table = Table("Name", "Used in", "ID", "Description")
+        for i, width in enumerate((190, 150, 140)):
+            self.table.setColumnWidth(i, width)
         self.table.itemSelectionChanged.connect(self.buttons)
         self.body.addWidget(self.table, 3)
         self.remove = button("Remove", self.remove_mod)
         self.show_mod = button("Show files", self.open_mod)
+        self.in_worlds = button("Mods in worlds…", self.edit_worlds)
         self.body.addLayout(row(
-            self.show_mod, self.remove,
+            self.in_worlds, self.show_mod, self.remove,
             button("Open mods folder", self.open_folder)))
         self.body.addSpacing(8)
         self.head = label("Modified official files", "section")
@@ -49,8 +52,13 @@ class ModsPage(Page):
         if game and w.official_mods:
             mods += [m for m in mods_in(game / "data/mods")
                      if m.path.name not in w.official_mods]
-        self.table.fill((m.path, m.name, m.ident, m.description)
-                        for m in mods)
+        self.idents = {m.path: m.ident for m in mods}
+        self.worlds = worlds.worlds(folder)
+        self.table.fill(
+            (m.path, m.name, ", ".join(
+                w.name for w in self.worlds
+                if m.ident in (w.mods or ())) or "No world",
+             m.ident, m.description) for m in mods)
         names = w.changes or []
         self.files.fill((n, n, group([n])[0]) for n in names)
         self.files.setVisible(bool(names))
@@ -75,6 +83,22 @@ class ModsPage(Page):
         chosen = self.table.chosen() is not None
         self.remove.setEnabled(chosen)
         self.show_mod.setEnabled(chosen)
+        self.in_worlds.setEnabled(bool(self.worlds)
+                                  and self.window_.installed.kind != "none"
+                                  and not self.window_.job)
+
+    def edit_worlds(self):
+        w, s = self.window_, self.window_.settings
+        if is_running(s.game_dir):
+            tell(self, "Game still running", "Close the game first.",
+                 warning=True)
+            return
+        dialog = WorldsDialog(w, worlds.worlds(s.user_dir),
+                              worlds.installed(s.game_dir, s.user_dir,
+                                               w.official_mods),
+                              self.idents.get(self.table.chosen()))
+        if dialog.exec():
+            w.change_mods(dialog.changed(), dialog.summary())
 
     def open_mod(self):
         open_path(self.table.chosen())

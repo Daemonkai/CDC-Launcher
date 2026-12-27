@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -8,12 +9,13 @@ from unittest import mock
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtCore import Qt, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from cdclauncher import game, releases  # noqa: E402
 from cdclauncher.settings import Settings  # noqa: E402
-from cdclauncher.ui import window  # noqa: E402
+from cdclauncher.ui import pages, window  # noqa: E402
+from cdclauncher.ui import worlds as worlds_ui  # noqa: E402
 
 
 class WindowTest(unittest.TestCase):
@@ -92,6 +94,98 @@ class WindowTest(unittest.TestCase):
         page.choose("ours")
         self.assertEqual(page.view.toPlainText().count("No changes."), 9)
         self.assertEqual(bar.value(), 0)
+
+    def game_with_mods(self):
+        for ident, place, more in (
+                ("dda", "data/mods", {"core": True}),
+                ("magic", "data/mods", {}), ("old", "data/mods",
+                                             {"obsolete": True}),
+                ("spells", "data/mods", {"dependencies": ["dda", "magic"]}),
+                ("tweaks", "mods", {"conflicts": ["spells"]})):
+            path = self.folder / place / ident / "modinfo.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps([{"type": "MOD_INFO", "id": ident,
+                                         "name": ident.title(), **more}]))
+        for name, text in (("Hook", '["dda", "magic", "gone"]'),
+                           ("Bad", "[")):
+            world = self.folder / "save" / name
+            world.mkdir(parents=True)
+            (world / "worldoptions.json").write_text("[]")
+            (world / "mods.json").write_text(text)
+        (self.folder / "save/Hook/#x.sav").write_text("{}")
+        self.window.settings["game_dir"] = str(self.folder)
+        self.window.installed = game.Installed("ours", "2027-01-01")
+
+    def test_mods_in_worlds(self):
+        self.game_with_mods()
+        tell = mock.patch.object(window, "tell").start()
+        refused = mock.patch.object(worlds_ui, "tell").start()
+        sure = mock.patch.object(worlds_ui, "ask", return_value=True).start()
+        self.window.show_page("Mods")
+        page = self.window.pages["Mods"]
+        self.assertEqual(page.table.topLevelItem(0).text(1), "No world")
+        page.table.setCurrentItem(page.table.topLevelItem(0))
+
+        def use(dialog):
+            def names():
+                return [i.text(0) for i in dialog.items()
+                        if i.checkState(0) == Qt.CheckState.Checked]
+
+            def click(name):
+                item = next(i for i in dialog.items() if i.text(0) == name)
+                item.setCheckState(0, Qt.CheckState.Unchecked if name in
+                                   names() else Qt.CheckState.Checked)
+            self.assertEqual([i.text(0) for i in dialog.items()],
+                             ["Tweaks", "gone", "Magic", "Spells"])
+            self.assertEqual(dialog.mod_list.currentItem().text(0), "Tweaks")
+            self.assertEqual(names(), ["gone", "Magic"])
+            click("gone")
+            self.assertTrue(dialog.save.isEnabled())
+            click("gone")
+            self.assertFalse(dialog.save.isEnabled())
+            click("Magic")
+            click("Spells")
+            self.assertEqual(names(), ["gone", "Magic", "Spells"])
+            self.assertIn("Magic", dialog.note.text())
+            click("Tweaks")
+            refused.assert_called_once()
+            self.assertEqual(names(), ["gone", "Magic", "Spells"])
+            click("Magic")
+            self.assertEqual(names(), ["gone"])
+            click("Magic")
+            click("Tweaks")
+            dialog.world_list.setCurrentItem(
+                dialog.world_list.topLevelItem(1))
+            self.assertEqual(dialog.items(), [])
+            self.assertIn("damaged", dialog.note.text())
+            dialog.world_list.setCurrentItem(
+                dialog.world_list.topLevelItem(0))
+            self.assertEqual(names(), ["Tweaks", "gone", "Magic"])
+            dialog.accept()
+            return dialog.result()
+        with mock.patch.object(pages.WorldsDialog, "exec", use):
+            page.edit_worlds()
+            self.wait_for(lambda: tell.called and not self.window.job)
+        sure.assert_not_called()
+        self.assertEqual(tell.call_args[0][2], "Hook: Tweaks turned on.")
+        self.assertEqual(page.table.topLevelItem(0).text(1), "Hook")
+        self.assertEqual(
+            json.loads((self.folder / "save/Hook/mods.json").read_text()),
+            ["dda", "magic", "gone", "tweaks"])
+        self.assertEqual((self.folder / "save/Bad/mods.json").read_text(),
+                         "[")
+        self.assertEqual(
+            len(list((self.folder / "save_backups").glob("*.zip"))), 1)
+
+    def test_mods_stay_while_the_game_runs(self):
+        self.game_with_mods()
+        tell = mock.patch.object(window, "tell").start()
+        world = worlds_ui.worlds.worlds(self.folder)[0]
+        with mock.patch.object(game, "is_running", return_value=True):
+            self.window.change_mods([(world, ["dda"])], "")
+            self.wait_for(lambda: tell.called and not self.window.job)
+        self.assertIn("still running", tell.call_args[0][2])
+        self.assertEqual(worlds_ui.worlds.read_list(world.path), world.mods)
 
     def test_launcher_update(self):
         exe = self.folder / "CDC-Launcher.exe"

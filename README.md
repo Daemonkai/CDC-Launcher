@@ -6,6 +6,7 @@ Installs, updates and starts [Cataclysm: Director's Cut](https://github.com/Daem
 - Updates keep saves, settings, custom mods, tilesets, soundpacks and fonts.
 - The previous version stays in `previous_version` and can be restored.
 - Edited official files are found and copied to `modified_files` before an update replaces them.
+- Mods can be turned on and off in existing worlds, with a backup first.
 - Save backups, by hand or automatic.
 - Shows the game on Discord while it runs. Can be switched off.
 - Updates itself with one click.

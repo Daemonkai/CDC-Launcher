@@ -52,10 +52,12 @@ QTreeWidget::item:selected { background: #3a201d; color: #efe6d6; }
 QHeaderView::section { background: #1b1716; color: #a89a88; border: none;
   border-bottom: 1px solid #2a2422; padding: 7px 8px; }
 QCheckBox { spacing: 9px; padding: 3px 0; }
-QCheckBox::indicator { width: 17px; height: 17px; border-radius: 4px;
-  border: 1px solid #5a4c46; background: #191615; }
-QCheckBox::indicator:hover { border-color: #a8453c; }
-QCheckBox::indicator:checked { background: #c0271f; border-color: #e8776d;
+QCheckBox::indicator, QTreeWidget::indicator { width: 17px; height: 17px;
+  border-radius: 4px; border: 1px solid #5a4c46; background: #191615; }
+QCheckBox::indicator:hover, QTreeWidget::indicator:hover {
+  border-color: #a8453c; }
+QCheckBox::indicator:checked, QTreeWidget::indicator:checked {
+  background: #c0271f; border-color: #e8776d;
   image: url(RESOURCES/check.png); }
 QSpinBox::up-button, QSpinBox::down-button { border: none; width: 20px;
   background: transparent; }

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import (DISCORD_APP, GAME_REPO, NAME, backups, changes, game, install,
-                releases, selfupdate)
+                releases, selfupdate, worlds)
 from ..jobs import Job
 from ..net import download
 from ..paths import data_dir, default_game_dir, launcher_exe, resource
@@ -404,6 +404,26 @@ class Window(QWidget):
             progress("Replacing files", 0, 0)
             install.go_back(folder, user)
         self.start("Restoring previous version", work)
+
+    def change_mods(self, changed, text):
+        folder, user = self.settings.game_dir, self.settings.user_dir
+        keep = self.settings["max_auto_backups"]
+
+        def work(progress, cancelled):
+            backups.make(user, reason="before_mod_change", progress=progress,
+                         cancelled=cancelled)
+            backups.prune(user, keep, self.trash)
+            if game.is_running(folder):
+                raise install.InstallError("Game still running. Close it "
+                                           "first. No mods changed.")
+            for world, mods in changed:
+                worlds.save(world, mods)
+
+        def done(_):
+            log.info("changed mods: %s", text)
+            self.show_page("Mods")
+            tell(self, "Mods changed", text)
+        self.start("Changing mods", work, done)
 
     def choose_folder(self):
         if self.job:
