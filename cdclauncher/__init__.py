@@ -1,4 +1,4 @@
-__version__ = "1.3.1"
+__version__ = "1.4.0"
 NAME = "Director's Cut Launcher"
 GAME = "Cataclysm: Director's Cut"
 GAME_REPO = "Daemonkai/Cataclysm-DC"
