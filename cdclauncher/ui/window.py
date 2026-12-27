@@ -7,8 +7,8 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog,
                                QFrame, QHBoxLayout, QLabel, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-from .. import (DISCORD_APP, GAME_REPO, NAME, backups, changes, game, install,
-                releases, selfupdate, worlds)
+from .. import (DISCORD_APP, GAME_REPO, LAUNCHER_REPO, NAME, backups, changes,
+                game, install, releases, selfupdate, worlds)
 from ..jobs import Job
 from ..net import download
 from ..paths import data_dir, default_game_dir, launcher_exe, resource
@@ -20,6 +20,7 @@ from .theme import word
 from .widgets import ask, button, count, open_path, open_url, tell
 
 log = logging.getLogger("launcher")
+DOWNLOAD_PAGE = f"https://github.com/{LAUNCHER_REPO}/releases/latest"
 
 
 class Window(QWidget):
@@ -39,7 +40,7 @@ class Window(QWidget):
         self.ready = False
         self.process, self.game_running = None, False
         self.presence = None
-        self.launcher_news = None
+        self.launcher_news, self.launcher_problem = None, ""
         self.new_launcher = None
         self.closing = False
         self.kitten = kitten_game_dir()
@@ -113,7 +114,7 @@ class Window(QWidget):
         links = QVBoxLayout()
         links.setContentsMargins(26, 0, 8, 0)
         links.setSpacing(8)
-        self.launcher_link = button("", self.update_launcher, "link")
+        self.launcher_link = button("", self.launcher_clicked, "link")
         self.launcher_link.hide()
         links.addWidget(self.launcher_link)
         links.addWidget(button("Open game folder", self.open_game_folder,
@@ -171,7 +172,7 @@ class Window(QWidget):
         selfupdate.clean_up()
         if self.settings["check_updates"] and launcher_exe():
             self.quiet(lambda *_: releases.launcher_update(),
-                       self.launcher_found)
+                       self.launcher_found, self.launcher_failed)
 
     def refresh(self, first=False):
         """Look at the game folder again."""
@@ -200,6 +201,7 @@ class Window(QWidget):
         def done(result):
             self.releases, self.offline = result
             self.loading = bool(self.releases)
+            self.show_launcher_link()
             self.load_news()
             self.reload()
         self.quiet(lambda *_: releases.fetch(), done,
@@ -251,8 +253,9 @@ class Window(QWidget):
         if shown:
             self.reload()
 
-    def start(self, title, work, done=None, can_stop=True):
-        """The one big job that shows its progress on the first page."""
+    def start(self, title, work, done=None, can_stop=True, page=""):
+        """The one big job that shows its progress on the first page.
+        page: where to go by hand if it fails"""
         if self.job or not self.ready:
             return
         self.job_title, self.job_text = title, ""
@@ -271,7 +274,10 @@ class Window(QWidget):
             done(result)
 
         def failed(text):
-            tell(self, f"{title}: failed", text, warning=True)
+            if page:
+                self.offer_page(f"{title}: failed", text, page)
+            else:
+                tell(self, f"{title}: failed", text, warning=True)
         job.progress.connect(play.show_progress)
         job.finished.connect(finish)
         job.failed.connect(failed)
@@ -521,11 +527,36 @@ class Window(QWidget):
     def open_log(self):
         open_path(data_dir() / "launcher.log")
 
+    def offer_page(self, title, text, page):
+        if ask(self, title, text, "Open download page", "Close"):
+            open_url(page)
+
     def launcher_found(self, update):
         self.launcher_news = update
-        if update:
-            self.launcher_link.setText(f"Launcher {update[0]} available")
-            self.launcher_link.show()
+        self.show_launcher_link()
+
+    def launcher_failed(self, text):
+        log.warning("launcher update check: %s", text)
+        self.launcher_problem = text
+        self.show_launcher_link()
+
+    def show_launcher_link(self):
+        text = ""
+        if self.launcher_news:
+            text = f"Launcher {self.launcher_news[0]} available"
+        elif self.launcher_problem or self.offline:
+            text = "Update check failed"
+        self.launcher_link.setText(text)
+        self.launcher_link.setVisible(bool(text))
+
+    def launcher_clicked(self):
+        if self.launcher_news:
+            self.update_launcher()
+            return
+        self.offer_page(
+            "Update check failed",
+            f"{self.launcher_problem or self.offline}\n\nThe newest launcher "
+            "is on the download page.", DOWNLOAD_PAGE)
 
     def update_launcher(self):
         if self.job or not ask(
@@ -539,7 +570,7 @@ class Window(QWidget):
             QApplication.quit()
         news = self.launcher_news
         self.start("Updating launcher", lambda p, c: selfupdate.replace(
-            news, p, c), done)
+            news, p, c), done, page=DOWNLOAD_PAGE)
 
     def closeEvent(self, event):
         busy = self.job and self.job.isRunning()

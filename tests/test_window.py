@@ -31,6 +31,7 @@ class WindowTest(unittest.TestCase):
         errors = mock.patch.object(sys, "excepthook").start()
         self.addCleanup(lambda: self.assertEqual(errors.mock_calls, []))
         self.window.show()
+        self.addCleanup(self.window.close)
 
     def wait_for(self, check):
         end = time.time() + 5
@@ -198,6 +199,34 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(self.window.isHidden())
         self.ask.assert_called_once()
         self.assertEqual(self.window.new_launcher, exe)
+
+    def test_failed_update_check_offers_the_page(self):
+        opened = mock.patch.object(window, "open_url").start()
+        link = self.window.launcher_link
+        self.assertTrue(link.isHidden())
+        with mock.patch.object(releases, "fetch",
+                               return_value=([], "No answer.")):
+            self.window.load_releases()
+            self.wait_for(lambda: self.window.offline)
+        self.settle()
+        self.assertEqual(link.text(), "Update check failed")
+        self.assertFalse(link.isHidden())
+        self.window.launcher_failed("No secure connection.")
+        link.click()
+        self.assertIn("No secure connection.", self.ask.call_args[0][2])
+        opened.assert_called_once_with(window.DOWNLOAD_PAGE)
+        self.window.launcher_found(("9.9", "", 1, "0"))
+        self.assertEqual(link.text(), "Launcher 9.9 available")
+
+    def test_failed_launcher_update_offers_the_page(self):
+        opened = mock.patch.object(window, "open_url").start()
+        self.window.launcher_found(("9.9", "", 1, "0"))
+        with mock.patch.object(window.selfupdate, "replace",
+                               side_effect=OSError("no space")):
+            self.window.launcher_link.click()
+            self.wait_for(lambda: opened.called and not self.window.job)
+        self.assertEqual(self.ask.call_args[0][1:3],
+                         ("Updating launcher: failed", "no space"))
 
 
 if __name__ == "__main__":

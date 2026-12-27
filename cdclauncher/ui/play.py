@@ -316,7 +316,7 @@ class PlayPage(QWidget):
         w = self.window_
         here, newest = w.installed, w.newest
         size = f"{newest.size / 2**20:.0f} MB" if newest else ""
-        status = "No connection" if w.offline else ""
+        status = w.offline
         saves = ", ".join((count(w.saves[0], "world"),
                            count(w.saves[1], "character")))
         if not w.saves[0]:

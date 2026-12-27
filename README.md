@@ -9,7 +9,7 @@ Installs, updates and starts [Cataclysm: Director's Cut](https://github.com/Daem
 - Mods can be turned on and off in existing worlds, with a backup first.
 - Save backups, by hand or automatic.
 - Shows the game on Discord while it runs. Can be switched off.
-- Updates itself with one click.
+- Updates itself with one click. If GitHub's API doesn't answer, it asks the website.
 - Can switch an existing folder of the original game to Director's Cut.
 
 ## Install
@@ -31,6 +31,15 @@ python -m venv .venv
 ```
 
 The last command writes `dist\CDC-Launcher.exe`. `tools\make_art.py` draws the icon and the headlines. It needs Pillow, the font Rockwell Condensed and a folder of the game.
+
+## Release
+
+The tag is `v<version>`. Attach `CDC-Launcher.exe`, then `release.json`, which the launcher reads when the API doesn't answer. Releases of the game need the same file.
+
+```
+gh api repos/Daemonkai/CDC-Launcher/releases/latest --jq "{tag_name, html_url, body, assets: [.assets[] | {name, browser_download_url, size, digest}]}" > release.json
+gh release upload v<version> release.json
+```
 
 ## Credits
 

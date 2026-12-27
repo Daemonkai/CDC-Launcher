@@ -12,6 +12,7 @@ from http.client import HTTPException
 from . import __version__
 
 API = os.environ.get("CDC_LAUNCHER_API", "https://api.github.com")
+SITE = os.environ.get("CDC_LAUNCHER_SITE", "https://github.com")
 CHUNK = 256 * 1024
 
 
